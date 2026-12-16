@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Music Generator · Neural MIDI Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="glow glow-blue"></div>
+    <div class="glow glow-purple"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Studio Header -->
+    <header class="studio-header">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 18V5l12-2v13" />
+            <circle cx="6" cy="18" r="3" />
+            <circle cx="18" cy="16" r="3" />
+          </svg>
+        </div>
+        <div>
+          <h1>AI Music Generator</h1>
+          <p class="subtitle">TensorFlow LSTM Polyphonic MIDI Studio</p>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Studio Sections">
+        <button class="nav-tab active" data-tab="studio" role="tab" aria-selected="true">
+          Studio
+        </button>
+        <button class="nav-tab" data-tab="training" role="tab" aria-selected="false">
+          Dataset &amp; Training
+        </button>
+        <button class="nav-tab" data-tab="library" role="tab" aria-selected="false">
+          Track Library <span id="library-count-badge" class="pill-count">0</span>
+        </button>
+      </nav>
+
+      <div class="header-status">
+        <div id="header-model-badge" class="status-badge status-warn">
+          <span class="dot"></span>
+          <span id="header-model-text">Checking Models...</span>
+        </div>
+        <div class="status-badge status-info">
+          <span id="header-midi-count">0 MIDI Files</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Toast / Notification Banner -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <!-- TAB 1: STUDIO WORKSPACE -->
+    <main id="tab-studio" class="tab-panel active">
+      <div class="studio-grid">
+        <!-- Left Control Rack -->
+        <aside class="panel control-rack">
+          <div class="panel-header">
+            <h2>Composition Controls</h2>
+            <span class="badge-tag">LSTM Inference</span>
+          </div>
+
+          <div id="untrained-alert" class="alert-box hidden">
+            <strong>Model Training Required</strong>
+            <p>
+              No trained LSTM checkpoint was found for this genre yet. Load or upload MIDI files and train the neural
+              network first.
+            </p>
+            <button id="goto-training-btn" class="btn btn-secondary btn-sm">
+              Open Dataset &amp; Training
+            </button>
+          </div>
+
+          <!-- Genre Selection -->
+          <section class="control-group">
+            <div class="label-row">
+              <label>Music Genre</label>
+              <span id="genre-model-hint" class="hint-text"></span>
+            </div>
+            <div id="genre-selector" class="chip-grid"></div>
+          </section>
+
+          <!-- Mood Selection -->
+          <section class="control-group">
+            <label>Musical Mood</label>
+            <div id="mood-selector" class="mood-grid"></div>
+          </section>
+
+          <!-- Instrument Selection -->
+          <section class="control-group">
+            <label for="instrument-select">MIDI &amp; Synth Instrument</label>
+            <select id="instrument-select" class="studio-select"></select>
+          </section>
+
+          <!-- Sliders -->
+          <section class="control-group">
+            <div class="label-row">
+              <label for="temp-slider">Creativity (Temperature)</label>
+              <span id="temp-value" class="mono-value">0.85</span>
+            </div>
+            <input id="temp-slider" type="range" min="0.40" max="1.45" step="0.05" value="0.85" />
+            <div class="range-hints">
+              <span>Structured</span>
+              <span>Balanced</span>
+              <span>Experimental</span>
+            </div>
+          </section>
+
+          <section class="control-group">
+            <div class="label-row">
+              <label for="length-slider">Sequence Length (Steps)</label>
+              <span id="length-value" class="mono-value">160</span>
+            </div>
+            <input id="length-slider" type="range" min="48" max="384" step="16" value="160" />
+          </section>
+
+          <section class="control-group">
+            <div class="label-row">
+              <label for="bpm-slider">Tempo (BPM)</label>
+              <span id="bpm-value" class="mono-value">116 BPM</span>
+            </div>
+            <input id="bpm-slider" type="range" min="60" max="180" step="2" value="116" />
+          </section>
+
+          <button id="generate-btn" class="btn btn-primary btn-generate">
+            <span class="btn-icon" aria-hidden="true">✦</span>
+            <span id="generate-btn-label">Generate Music</span>
+          </button>
+        </aside>
+
+        <!-- Center Stage: Progress, Piano Roll, Transport & Export -->
+        <section class="studio-stage">
+          <!-- Inline Error Banner -->
+          <div id="studio-error-banner" class="error-banner hidden" role="alert">
+            <div class="error-banner-copy">
+              <strong>Action Failed</strong>
+              <p id="studio-error-text"></p>
+            </div>
+            <button id="dismiss-error-btn" type="button" class="btn btn-sm btn-secondary" aria-label="Dismiss error">
+              Dismiss
+            </button>
+          </div>
+
+          <!-- Generation Progress Card -->
+          <div id="generation-progress-card" class="panel progress-card hidden">
+            <div class="progress-top">
+              <div class="spinner"></div>
+              <div class="progress-copy">
+                <strong id="gen-stage-title">Generating Musical Sequence</strong>
+                <p id="gen-stage-msg">Initializing LSTM neural inference...</p>
+              </div>
+              <span id="gen-percent" class="mono-value accent-text">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="gen-progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <div class="stage-pills">
+              <span id="stage-pill-load" class="stage-pill">1. Load Model</span>
+              <span id="stage-pill-gen" class="stage-pill">2. Sample LSTM Notes</span>
+              <span id="stage-pill-export" class="stage-pill">3. Export MIDI &amp; WAV</span>
+            </div>
+          </div>
+
+          <!-- Piano Roll & Visualizer Panel -->
+          <div class="panel visualizer-panel">
+            <div class="panel-header">
+              <div>
+                <h2 id="active-track-title">Neural Piano Roll</h2>
+                <p id="active-track-subtitle" class="muted-text">
+                  Generate a track or select one from the library to preview &amp; export MIDI / WAV
+                </p>
+              </div>
+              <div class="visualizer-actions">
+                <a id="download-wav-btn" class="btn btn-primary btn-sm disabled" href="#" download aria-disabled="true">
+                  Download Audio (.wav)
+                </a>
+                <a id="download-midi-btn" class="btn btn-accent btn-sm disabled" href="#" download aria-disabled="true">
+                  Download MIDI (.mid)
+                </a>
+              </div>
+            </div>
+
+            <div class="canvas-wrapper">
+              <canvas id="piano-roll-canvas"></canvas>
+              <div id="canvas-empty-state" class="canvas-empty">
+                <div class="empty-orb"></div>
+                <h3>Ready to Compose</h3>
+                <p>
+                  Select your genre and mood on the left, then click <strong>Generate Music</strong> to synthesize an
+                  original composition with your trained LSTM model.
+                </p>
+                <button id="load-latest-btn" type="button" class="btn btn-secondary btn-sm hidden empty-cta">
+                  Load Latest Composition
+                </button>
+              </div>
+            </div>
+
+            <!-- Transport & Audio Preview Deck -->
+            <div class="transport-deck">
+              <div class="transport-buttons">
+                <button id="rewind-btn" class="btn-icon-round" disabled title="Rewind to start"
+                  aria-label="Rewind to start">
+                  ⏮
+                </button>
+                <button id="play-pause-btn" class="btn-icon-round btn-play" disabled title="Play / Pause Preview"
+                  aria-label="Play or pause preview">
+                  ▶
+                </button>
+                <button id="stop-btn" class="btn-icon-round" disabled title="Stop" aria-label="Stop playback">
+                  ■
+                </button>
+                <button id="loop-btn" class="btn-icon-round" disabled title="Toggle Loop" aria-label="Toggle loop playback">
+                  ↻
+                </button>
+              </div>
+
+              <div id="audio-meter" class="audio-meter" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+              </div>
+
+              <div class="timeline-wrap">
+                <span id="time-current" class="mono-value">00:00</span>
+                <input id="seek-slider" type="range" min="0" max="100" step="0.1" value="0"
+                  aria-label="Playback seek slider" disabled />
+                <span id="time-total" class="mono-value">00:00</span>
+              </div>
+
+              <div class="volume-wrap">
+                <span class="vol-label">Vol</span>
+                <input id="volume-slider" type="range" min="0" max="1" step="0.05" value="0.75"
+                  aria-label="Master volume" />
+              </div>
+            </div>
+
+            <!-- Track Specs Footer -->
+            <div id="track-specs" class="specs-strip hidden">
+              <div class="spec-item">
+                <span>Model</span>
+                <strong id="spec-model">-</strong>
+              </div>
+              <div class="spec-item">
+                <span>Mood</span>
+                <strong id="spec-mood">-</strong>
+              </div>
+              <div class="spec-item">
+                <span>Tempo</span>
+                <strong id="spec-bpm">-</strong>
+              </div>
+              <div class="spec-item">
+                <span>Notes</span>
+                <strong id="spec-notes">-</strong>
+              </div>
+              <div class="spec-item">
+                <span>Seed Phrase</span>
+                <strong id="spec-seed">-</strong>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- TAB 2: DATASET & TRAINING -->
+    <main id="tab-training" class="tab-panel">
+      <div class="training-grid">
+        <!-- Dataset Management Card -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>1. MIDI Dataset</h2>
+            <span class="badge-tag">Preprocessing Source</span>
+          </div>
+          <p class="muted-text">
+            Train on real MIDI files stored in <code>data/midi/&lt;genre&gt;/</code>. Populate authentic classical,
+            jazz/ragtime, and ambient MIDI scores from <code>music21</code>'s corpus or upload your own
+            <code>.mid</code> files.
+          </p>
+
+          <div id="dataset-genre-cards" class="dataset-stats-grid"></div>
+
+          <div class="action-row">
+            <button id="prepare-corpus-btn" class="btn btn-primary">
+              Load Built-in Real MIDI Corpus
+            </button>
+          </div>
+
+          <div id="corpus-progress-box" class="progress-inline hidden">
+            <div class="label-row">
+              <span id="corpus-progress-msg">Preparing corpus...</span>
+              <span id="corpus-progress-pct" class="mono-value">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="corpus-progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <hr class="divider" />
+
+          <form id="upload-form" class="upload-box">
+            <h3>Upload Custom MIDI Files</h3>
+            <div class="upload-controls">
+              <select id="upload-genre-select" class="studio-select" aria-label="Target genre for uploaded MIDI files">
+                <option value="classical">Classical</option>
+                <option value="jazz">Jazz</option>
+                <option value="ambient">Ambient</option>
+                <option value="electronic">Electronic</option>
+                <option value="lofi">Lo-Fi</option>
+              </select>
+              <input id="midi-file-input" type="file" accept=".mid,.midi" multiple class="file-input"
+                aria-label="Choose MIDI files to upload" />
+              <button type="submit" class="btn btn-secondary">Upload MIDIs</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Model Training Card -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>2. Train LSTM Neural Network</h2>
+            <span class="badge-tag">TensorFlow / Keras</span>
+          </div>
+          <p class="muted-text">
+            Preprocesses MIDI notes, chords, and beat timings into quantized sequences and trains a 3-layer stacked LSTM
+            network.
+          </p>
+
+          <div class="form-grid">
+            <div class="control-group">
+              <label for="train-genre-select">Target Dataset / Genre</label>
+              <select id="train-genre-select" class="studio-select"></select>
+            </div>
+            <div class="control-group">
+              <label for="train-epochs-input">Epochs</label>
+              <input id="train-epochs-input" type="number" min="1" max="150" value="25" class="studio-input" />
+            </div>
+            <div class="control-group">
+              <label for="train-batch-input">Batch Size</label>
+              <input id="train-batch-input" type="number" min="8" max="256" value="64" class="studio-input" />
+            </div>
+            <div class="control-group">
+              <label for="train-seq-input">Sequence Length</label>
+              <input id="train-seq-input" type="number" min="16" max="128" value="64" class="studio-input" />
+            </div>
+          </div>
+
+          <div class="action-row">
+            <button id="start-train-btn" class="btn btn-primary">
+              Preprocess &amp; Train LSTM Model
+            </button>
+            <button id="cancel-train-btn" class="btn btn-danger hidden">
+              Stop Training
+            </button>
+          </div>
+
+          <div id="train-progress-box" class="progress-inline hidden">
+            <div class="label-row">
+              <span id="train-progress-msg">Initializing training...</span>
+              <span id="train-progress-pct" class="mono-value accent-text">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="train-progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <div class="train-metrics-row">
+              <span>Loss: <strong id="metric-loss" class="mono-value">-</strong></span>
+              <span>Accuracy: <strong id="metric-acc" class="mono-value">-</strong></span>
+              <span>ETA: <strong id="metric-eta" class="mono-value">-</strong></span>
+            </div>
+            <canvas id="training-chart" height="150"></canvas>
+          </div>
+
+          <hr class="divider" />
+
+          <h3>Trained Model Checkpoints</h3>
+          <div id="trained-models-list" class="models-list"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- TAB 3: TRACK LIBRARY -->
+    <main id="tab-library" class="tab-panel">
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Generated Compositions Library</h2>
+            <p class="muted-text">Preview synthesized MIDI playback or download any generated <code>.mid</code> file</p>
+          </div>
+          <button id="refresh-library-btn" class="btn btn-secondary btn-sm">Refresh</button>
+        </div>
+        <div id="library-list" class="library-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/js/audio_engine.js"></script>
+  <script src="/static/js/piano_roll.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+
+</html>
